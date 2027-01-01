@@ -199,7 +199,8 @@
 <div class="section">Speed Comparison</div>
 <div class="list" style="padding: 12px 16px;">
   <button class="add-btn" id="speedBtn" style="padding: 12px 0; font-weight: 600;">Run Speed Test</button>
-  <div id="speedResults" style="font-size: 14px; color: var(--sub); margin-top: 8px;"></div>
+  <div id="speedStatus" style="font-size: 13px; color: var(--sub); margin: 8px 0;"></div>
+  <div id="speedResults" style="overflow-x: auto;"></div>
 </div>
 
 <div class="section">Your DNS Profiles</div>
@@ -535,62 +536,122 @@ document.getElementById("modal").onclick = (e) => {
   if (e.target.id === "modal") document.getElementById("modal").classList.remove("on");
 };
 
-// Speed test
-async function testDoH(url) {
+// Speed test (dnsspeedtest.online style)
+const TEST_HOSTS = ["example.com", "cloudflare.com", "google.com", "apple.com"];
+const QUERIES_PER_HOST = 3;
+const WARMUP = 1;
+
+async function dohQuery(url, hostname) {
   const start = performance.now();
   try {
-    const res = await fetch(url + "?name=example.com&type=A", {
+    const res = await fetch(`${url}?name=${encodeURIComponent(hostname)}&type=A`, {
       method: "GET",
       headers: { "Accept": "application/dns-json" },
       cache: "no-store",
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(5000)
     });
-    if (!res.ok) throw new Error("bad status");
-    await res.json();
+    if (!res.ok) throw new Error("bad");
+    await res.text();
     return Math.round(performance.now() - start);
-  } catch (e) {
+  } catch {
     return null;
   }
 }
 
+function median(arr) {
+  if (!arr.length) return null;
+  const s = [...arr].sort((a,b) => a-b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : Math.round((s[m-1] + s[m]) / 2);
+}
+
+async function testServer(p, onProgress) {
+  const times = [];
+  // warm-up
+  for (let i = 0; i < WARMUP; i++) {
+    await dohQuery(p.doh, TEST_HOSTS[0]);
+  }
+  // timed queries
+  for (const host of TEST_HOSTS) {
+    for (let i = 0; i < QUERIES_PER_HOST; i++) {
+      const t = await dohQuery(p.doh, host);
+      if (t !== null) times.push(t);
+      if (onProgress) onProgress();
+    }
+  }
+  if (!times.length) return { name: p.name, min: null, median: null, avg: null, max: null, status: "Unavailable" };
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  const avg = Math.round(times.reduce((a,b) => a+b, 0) / times.length);
+  const med = median(times);
+  return { name: p.name, min, median: med, avg, max, status: "ok", times };
+}
+
 async function runSpeedTest() {
   const btn = document.getElementById("speedBtn");
+  const status = document.getElementById("speedStatus");
   const out = document.getElementById("speedResults");
   btn.disabled = true;
   btn.textContent = "Testing…";
-  out.innerHTML = "Running queries…";
+  status.textContent = "Warming up and measuring…";
+  out.innerHTML = "";
 
   const candidates = [
     ...mine.filter(p => p.doh),
     ...POPULAR.filter(p => p.doh)
   ];
-  // unique by doh url
   const seen = new Set();
   const unique = candidates.filter(p => {
     if (!p.doh || seen.has(p.doh)) return false;
     seen.add(p.doh);
     return true;
-  }).slice(0, 12); // limit so it doesn't take forever
+  }).slice(0, 15);
 
   const results = [];
+  let done = 0;
+  const total = unique.length * TEST_HOSTS.length * QUERIES_PER_HOST;
+
   for (const p of unique) {
-    const ms = await testDoH(p.doh);
-    results.push({ name: p.name, ms, doh: p.doh });
+    status.textContent = `Testing ${p.name}…`;
+    const r = await testServer(p, () => {
+      done++;
+      status.textContent = `Progress: ${done}/${total}`;
+    });
+    results.push(r);
   }
 
   results.sort((a, b) => {
-    if (a.ms === null && b.ms === null) return 0;
-    if (a.ms === null) return 1;
-    if (b.ms === null) return -1;
-    return a.ms - b.ms;
+    if (a.median === null && b.median === null) return 0;
+    if (a.median === null) return 1;
+    if (b.median === null) return -1;
+    return a.median - b.median;
   });
 
-  out.innerHTML = results.map((r, i) => {
-    const rank = i === 0 && r.ms !== null ? "🥇 " : i === 1 && r.ms !== null ? "🥈 " : i === 2 && r.ms !== null ? "🥉 " : "";
-    const time = r.ms === null ? "failed" : r.ms + " ms";
-    return `<div style="padding: 6px 0; border-bottom: 0.5px solid var(--sep);">${rank}<strong>${r.name}</strong> — ${time}</div>`;
-  }).join("") || "No DoH endpoints available to test.";
+  let html = `<table style="width:100%; border-collapse:collapse; font-size:14px;">
+    <thead>
+      <tr style="background:var(--bg); text-align:left;">
+        <th style="padding:8px;">DNS Server</th>
+        <th style="padding:8px;">Min</th>
+        <th style="padding:8px;">Median</th>
+        <th style="padding:8px;">Avg</th>
+        <th style="padding:8px;">Max</th>
+      </tr>
+    </thead><tbody>`;
+  results.forEach((r, i) => {
+    const rank = i === 0 && r.median !== null ? "🥇 " : i === 1 && r.median !== null ? "🥈 " : i === 2 && r.median !== null ? "🥉 " : "";
+    const fmt = v => v === null ? "—" : v + " ms";
+    html += `<tr style="border-bottom:0.5px solid var(--sep);">
+      <td style="padding:8px;">${rank}${r.name}</td>
+      <td style="padding:8px;">${fmt(r.min)}</td>
+      <td style="padding:8px;">${fmt(r.median)}</td>
+      <td style="padding:8px;">${fmt(r.avg)}</td>
+      <td style="padding:8px;">${fmt(r.max)}</td>
+    </tr>`;
+  });
+  html += "</tbody></table>";
+  out.innerHTML = html || "No DoH endpoints available.";
 
+  status.textContent = "Done. Lower is better. Run again for more data.";
   btn.disabled = false;
   btn.textContent = "Run Speed Test";
   toast("Speed test complete");
