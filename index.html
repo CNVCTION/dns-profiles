@@ -322,10 +322,11 @@ function parseList(str) {
 }
 
 function generateConfig(p) {
-  const uuid = () => crypto.randomUUID().toUpperCase();
-  const u1 = uuid(), u2 = uuid();
-  const name = p.name || "Custom DNS";
-  const id = "com.dnsprofiles." + (p.id || Date.now());
+  // Fixed UUIDs so re-installing replaces the existing profile instead of stacking
+  const u1 = "A1B2C3D4-E5F6-7890-ABCD-EF1234567890";
+  const u2 = "B2C3D4E5-F6A7-8901-BCDE-F12345678901";
+  const name = "DNS Profiles";
+  const id = "com.dnsprofiles.master";
 
   let dns = {};
   const addrs = [...(p.ipv4 || []), ...(p.ipv6 || [])];
@@ -350,8 +351,8 @@ function generateConfig(p) {
     PayloadVersion: 1,
     PayloadIdentifier: id + ".dns",
     PayloadUUID: u1,
-    PayloadDisplayName: name,
-    PayloadDescription: name,
+    PayloadDisplayName: p.name || "Custom DNS",
+    PayloadDescription: p.name || "Custom DNS",
     DNSSettings: dns,
     ProhibitDisablement: false
   };
@@ -362,7 +363,7 @@ function generateConfig(p) {
     PayloadIdentifier: id,
     PayloadUUID: u2,
     PayloadDisplayName: name,
-    PayloadDescription: "DNS settings for " + name,
+    PayloadDescription: "DNS settings — " + (p.name || "Custom"),
     PayloadOrganization: "DNS Profiles",
     PayloadRemovalDisallowed: false,
     PayloadContent: [inner]
@@ -378,10 +379,10 @@ ${objToPlist(outer)}
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() + ".mobileconfig";
+  a.download = "dns-profiles.mobileconfig";
   a.click();
   URL.revokeObjectURL(url);
-  toast("Profile downloaded — open in Safari, install, then find it in Settings → General → VPN & Device Management → DNS");
+  toast("Master profile downloaded — install to update DNS");
 }
 
 function objToPlist(obj) {
@@ -419,7 +420,7 @@ function render() {
         <div class="meta">${p.doh || p.dot || (p.ipv4 || []).slice(0,2).join(", ") || "Custom"}</div>
       </div>
       <div class="actions">
-        <button data-act="install" data-id="${p.id}">Install</button>
+        <button data-act="install" data-id="${p.id}">Update Profile</button>
         <button data-act="edit" data-id="${p.id}">Edit</button>
         <button data-act="del" data-id="${p.id}">Delete</button>
       </div>`;
@@ -441,7 +442,7 @@ function render() {
         <div class="meta">${p.meta}</div>
       </div>
       <div class="actions">
-        <button data-act="install" data-id="${p.id}">Install</button>
+        <button data-act="install" data-id="${p.id}">Update Profile</button>
         <button data-act="add" data-id="${p.id}">Add to Mine</button>
       </div>`;
     div.querySelector(".radio").onclick = (e) => { e.stopPropagation(); setActive(p.id); };
