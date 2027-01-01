@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DNS Profiles</title>
+<style>
+  :root {
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --text: #000;
+    --sub: #8e8e93;
+    --accent: #ff3b30;
+    --green: #34c759;
+    --sep: #c6c6c8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000;
+      --card: #1c1c1e;
+      --text: #fff;
+      --sub: #8e8e93;
+      --sep: #38383a;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    background: var(--card);
+    padding: 12px 16px 8px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 0.5px solid var(--sep);
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .logo {
+    font-weight: 700;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .logo span { color: var(--accent); }
+  .search {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: none;
+    background: var(--bg);
+    font-size: 16px;
+    color: var(--text);
+  }
+  .section {
+    padding: 18px 16px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sub);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .list {
+    background: var(--card);
+    border-top: 0.5px solid var(--sep);
+    border-bottom: 0.5px solid var(--sep);
+  }
+  .item {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 0.5px solid var(--sep);
+    min-height: 56px;
+    cursor: pointer;
+  }
+  .item:last-child { border-bottom: none; }
+  .radio {
+    width: 22px;
+    height: 22px;
+    border: 2px solid #c7c7cc;
+    border-radius: 50%;
+    margin-right: 12px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .radio.on {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .radio.on::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: white;
+    border-radius: 50%;
+  }
+  .info { flex: 1; }
+  .name { font-size: 17px; font-weight: 500; }
+  .meta { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .actions {
+    display: flex;
+    gap: 8px;
+  }
+  button {
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: 16px;
+    padding: 6px 8px;
+    cursor: pointer;
+  }
+  .add-btn {
+    color: var(--accent);
+    font-weight: 500;
+    padding: 14px 16px;
+    width: 100%;
+    text-align: left;
+    font-size: 17px;
+  }
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.4);
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 100;
+  }
+  .modal.on { display: flex; }
+  .sheet {
+    background: var(--card);
+    width: 100%;
+    max-width: 500px;
+    border-radius: 14px 14px 0 0;
+    padding: 16px 16px 32px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .sheet h2 { margin: 0 0 16px; font-size: 20px; }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 4px; }
+  input, textarea, select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid var(--sep);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 16px;
+    font-family: inherit;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  .btn-row { display: flex; gap: 10px; margin-top: 20px; }
+  .btn-row button {
+    flex: 1;
+    padding: 14px;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 16px;
+  }
+  .primary { background: var(--accent); color: white !important; }
+  .secondary { background: var(--bg); color: var(--text); }
+  .toast {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #000;
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+    display: none;
+    z-index: 200;
+  }
+  .toast.on { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div class="topbar">
+    <div class="logo"><span>✱</span> DNS Profiles</div>
+    <button id="editBtn">Edit</button>
+  </div>
+  <input class="search" id="search" placeholder="Search" type="search">
+</header>
+
+<div class="section">Your DNS Profiles</div>
+<div class="list" id="mine"></div>
+<button class="add-btn" id="addBtn">+ Add DNS profile</button>
+
+<div class="section">Popular DNS Profiles</div>
+<div class="list" id="popular"></div>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h2 id="modalTitle">Add DNS Profile</h2>
+    <label>Name</label>
+    <input id="fName" placeholder="e.g. Home, NextDNS, Cloudflare">
+    <label>Protocol</label>
+    <select id="fProto">
+      <option value="doh">DNS over HTTPS (DoH)</option>
+      <option value="dot">DNS over TLS (DoT)</option>
+      <option value="plain">Plain DNS (IPs)</option>
+    </select>
+    <label>DoH URL (if DoH)</label>
+    <input id="fDoh" placeholder="https://dns.example.com/dns-query">
+    <label>DoT hostname (if DoT)</label>
+    <input id="fDot" placeholder="dns.example.com">
+    <label>IPv4 addresses (one per line or comma)</label>
+    <textarea id="fIpv4" placeholder="1.1.1.1&#10;1.0.0.1"></textarea>
+    <label>IPv6 addresses (optional)</label>
+    <textarea id="fIpv6" placeholder="2606:4700:4700::1111"></textarea>
+    <div class="btn-row">
+      <button class="secondary" id="cancelBtn">Cancel</button>
+      <button class="primary" id="saveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const POPULAR = [
+  { id: "cf", name: "Cloudflare 1.1.1.1", doh: "https://cloudflare-dns.com/dns-query", dot: "1dot1dot1dot1.cloudflare-dns.com", ipv4: ["1.1.1.1","1.0.0.1"], ipv6: ["2606:4700:4700::1111","2606:4700:4700::1001"], meta: "No filtering • Private" },
+  { id: "cfsec", name: "Cloudflare Security", doh: "https://security.cloudflare-dns.com/dns-query", dot: "security.cloudflare-dns.com", ipv4: ["1.1.1.2","1.0.0.2"], ipv6: ["2606:4700:4700::1112","2606:4700:4700::1002"], meta: "Blocks malware" },
+  { id: "cffam", name: "Cloudflare Family", doh: "https://family.cloudflare-dns.com/dns-query", dot: "family.cloudflare-dns.com", ipv4: ["1.1.1.3","1.0.0.3"], ipv6: ["2606:4700:4700::1113","2606:4700:4700::1003"], meta: "Malware + adult content" },
+  { id: "google", name: "Google Public DNS", doh: "https://dns.google/dns-query", dot: "dns.google", ipv4: ["8.8.8.8","8.8.4.4"], ipv6: ["2001:4860:4860::8888","2001:4860:4860::8844"], meta: "No filtering" },
+  { id: "quad9", name: "Quad9", doh: "https://dns.quad9.net/dns-query", dot: "dns.quad9.net", ipv4: ["9.9.9.9","149.112.112.112"], ipv6: ["2620:fe::fe","2620:fe::9"], meta: "Blocks malware & phishing" },
+  { id: "quad9u", name: "Quad9 Unfiltered", doh: "https://dns10.quad9.net/dns-query", dot: "dns10.quad9.net", ipv4: ["9.9.9.10","149.112.112.10"], ipv6: ["2620:fe::10","2620:fe::fe:10"], meta: "No filtering" },
+  { id: "adguard", name: "AdGuard Default", doh: "https://dns.adguard-dns.com/dns-query", dot: "dns.adguard-dns.com", ipv4: ["94.140.14.14","94.140.15.15"], ipv6: ["2a10:50c0::ad1:ff","2a10:50c0::ad2:ff"], meta: "Blocks ads & trackers" },
+  { id: "adguardf", name: "AdGuard Family", doh: "https://family.adguard-dns.com/dns-query", dot: "family.adguard-dns.com", ipv4: ["94.140.14.15","94.140.15.16"], ipv6: ["2a10:50c0::bad1:ff","2a10:50c0::bad2:ff"], meta: "Ads + adult content" },
+  { id: "controld", name: "Control D Unfiltered", doh: "https://freedns.controld.com/p0", dot: "p0.freedns.controld.com", ipv4: ["76.76.2.0","76.76.10.0"], ipv6: ["2606:1a40::","2606:1a40:1::"], meta: "No filtering" },
+  { id: "controlda", name: "Control D Ads & Tracking", doh: "https://freedns.controld.com/p2", dot: "p2.freedns.controld.com", ipv4: ["76.76.2.2","76.76.10.2"], ipv6: ["2606:1a40::2","2606:1a40:1::2"], meta: "Blocks ads & trackers" },
+  { id: "dns4eu", name: "DNS4EU Protective", doh: "https://protective.joindns4.eu/dns-query", dot: "protective.joindns4.eu", ipv4: ["86.54.11.1","86.54.11.201"], ipv6: ["2a13:1001::86:54:11:1","2a13:1001::86:54:11:201"], meta: "Blocks malware & phishing" },
+  { id: "dns4euc", name: "DNS4EU Child", doh: "https://child.joindns4.eu/dns-query", dot: "child.joindns4.eu", ipv4: ["86.54.11.12","86.54.11.212"], ipv6: ["2a13:1001::86:54:11:12","2a13:1001::86:54:11:212"], meta: "Child protection" },
+  { id: "cira", name: "CIRA Canadian Shield Protected", doh: "https://protected.canadianshield.cira.ca/dns-query", dot: "protected.canadianshield.cira.ca", ipv4: ["149.112.121.20","149.112.122.20"], ipv6: ["2620:10A:80BB::20","2620:10A:80BC::20"], meta: "Blocks malware & phishing" },
+  { id: "cleanf", name: "CleanBrowsing Family", doh: "https://doh.cleanbrowsing.org/doh/family-filter/", dot: "family-filter-dns.cleanbrowsing.org", ipv4: ["185.228.168.168","185.228.169.168"], ipv6: ["2a0d:2a00:1::","2a0d:2a00:2::"], meta: "Family filter" },
+  { id: "opendns", name: "OpenDNS Home", doh: "https://dns.opendns.com/dns-query", dot: "dns.opendns.com", ipv4: ["208.67.222.222","208.67.220.220"], ipv6: ["2620:119:35::35","2620:119:53::53"], meta: "Malware, phishing, scam" },
+  { id: "opendnsf", name: "OpenDNS Family Shield", doh: "https://familyshield.opendns.com/dns-query", dot: "familyshield.opendns.com", ipv4: ["208.67.222.123","208.67.220.123"], ipv6: ["2620:119:53::123","2620:119:35::123"], meta: "Family + adult content" },
+];
+
+let mine = JSON.parse(localStorage.getItem("dnsMine") || "[]");
+let activeId = localStorage.getItem("dnsActive") || null;
+let editing = null;
+
+function save() {
+  localStorage.setItem("dnsMine", JSON.stringify(mine));
+  localStorage.setItem("dnsActive", activeId || "");
+}
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  setTimeout(() => t.classList.remove("on"), 2200);
+}
+
+function parseList(str) {
+  return (str || "").split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+}
+
+function generateConfig(p) {
+  const uuid = () => crypto.randomUUID().toUpperCase();
+  const u1 = uuid(), u2 = uuid();
+  const name = p.name || "Custom DNS";
+  const id = "com.dnsprofiles." + (p.id || Date.now());
+
+  let dns = {};
+  const addrs = [...(p.ipv4 || []), ...(p.ipv6 || [])];
+
+  if (p.doh) {
+    dns.DNSProtocol = "HTTPS";
+    dns.ServerURL = p.doh;
+    if (addrs.length) dns.ServerAddresses = addrs;
+  } else if (p.dot) {
+    dns.DNSProtocol = "TLS";
+    dns.ServerName = p.dot;
+    if (addrs.length) dns.ServerAddresses = addrs;
+  } else if (addrs.length) {
+    dns.ServerAddresses = addrs;
+  } else {
+    toast("Need at least DoH, DoT, or IP addresses");
+    return null;
+  }
+
+  const inner = {
+    PayloadType: "com.apple.dnsSettings.managed",
+    PayloadVersion: 1,
+    PayloadIdentifier: id + ".dns",
+    PayloadUUID: u1,
+    PayloadDisplayName: name,
+    PayloadDescription: name,
+    DNSSettings: dns,
+    ProhibitDisablement: false
+  };
+
+  const outer = {
+    PayloadType: "Configuration",
+    PayloadVersion: 1,
+    PayloadIdentifier: id,
+    PayloadUUID: u2,
+    PayloadDisplayName: name,
+    PayloadDescription: "DNS profile generated by DNS Profiles",
+    PayloadRemovalDisallowed: false,
+    PayloadContent: [inner]
+  };
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+${objToPlist(outer)}
+</plist>`;
+
+  const blob = new Blob([xml], { type: "application/x-apple-aspen-config" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() + ".mobileconfig";
+  a.click();
+  URL.revokeObjectURL(url);
+  toast("Profile downloaded — open in Safari to install");
+}
+
+function objToPlist(obj) {
+  if (obj === null || obj === undefined) return "<null/>";
+  if (typeof obj === "boolean") return obj ? "<true/>" : "<false/>";
+  if (typeof obj === "number") return `<integer>${obj}</integer>`;
+  if (typeof obj === "string") return `<string>${escapeXml(obj)}</string>`;
+  if (Array.isArray(obj)) {
+    return `<array>\n${obj.map(objToPlist).join("\n")}\n</array>`;
+  }
+  let s = "<dict>\n";
+  for (const [k, v] of Object.entries(obj)) {
+    s += `<key>${escapeXml(k)}</key>\n${objToPlist(v)}\n`;
+  }
+  return s + "</dict>";
+}
+
+function escapeXml(s) {
+  return String(s).replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">");
+}
+
+function render() {
+  const q = document.getElementById("search").value.toLowerCase();
+
+  const mineEl = document.getElementById("mine");
+  mineEl.innerHTML = "";
+  mine.filter(p => !q || p.name.toLowerCase().includes(q)).forEach(p => {
+    const div = document.createElement("div");
+    div.className = "item";
+    div.innerHTML = `
+      <div class="radio ${activeId === p.id ? "on" : ""}"></div>
+      <div class="info">
+        <div class="name">${p.name}</div>
+        <div class="meta">${p.doh || p.dot || (p.ipv4 || []).slice(0,2).join(", ") || "Custom"}</div>
+      </div>
+      <div class="actions">
+        <button data-act="install" data-id="${p.id}">Install</button>
+        <button data-act="edit" data-id="${p.id}">Edit</button>
+        <button data-act="del" data-id="${p.id}">Delete</button>
+      </div>`;
+    div.querySelector(".radio").onclick = (e) => { e.stopPropagation(); setActive(p.id); };
+    div.querySelectorAll("button").forEach(b => b.onclick = (e) => { e.stopPropagation(); act(b.dataset.act, p.id); });
+    mineEl.appendChild(div);
+  });
+
+  const popEl = document.getElementById("popular");
+  popEl.innerHTML = "";
+  POPULAR.filter(p => !q || p.name.toLowerCase().includes(q)).forEach(p => {
+    const div = document.createElement("div");
+    div.className = "item";
+    div.innerHTML = `
+      <div class="radio ${activeId === p.id ? "on" : ""}"></div>
+      <div class="info">
+        <div class="name">${p.name}</div>
+        <div class="meta">${p.meta}</div>
+      </div>
+      <div class="actions">
+        <button data-act="install" data-id="${p.id}">Install</button>
+        <button data-act="add" data-id="${p.id}">Add to Mine</button>
+      </div>`;
+    div.querySelector(".radio").onclick = (e) => { e.stopPropagation(); setActive(p.id); };
+    div.querySelectorAll("button").forEach(b => b.onclick = (e) => { e.stopPropagation(); act(b.dataset.act, p.id, true); });
+    popEl.appendChild(div);
+  });
+}
+
+function setActive(id) {
+  activeId = id;
+  save();
+  render();
+  toast("Marked as selected");
+}
+
+function act(action, id, isPopular = false) {
+  const src = isPopular ? POPULAR : mine;
+  const p = src.find(x => x.id === id);
+  if (!p) return;
+
+  if (action === "install") {
+    generateConfig(p);
+  } else if (action === "del") {
+    mine = mine.filter(x => x.id !== id);
+    if (activeId === id) activeId = null;
+    save();
+    render();
+  } else if (action === "edit") {
+    openModal(p);
+  } else if (action === "add") {
+    if (mine.some(x => x.id === p.id)) { toast("Already in your profiles"); return; }
+    mine.push({ ...p });
+    save();
+    render();
+    toast("Added to your profiles");
+  }
+}
+
+function openModal(p = null) {
+  editing = p;
+  document.getElementById("modalTitle").textContent = p ? "Edit Profile" : "Add DNS Profile";
+  document.getElementById("fName").value = p?.name || "";
+  document.getElementById("fProto").value = p?.doh ? "doh" : p?.dot ? "dot" : "plain";
+  document.getElementById("fDoh").value = p?.doh || "";
+  document.getElementById("fDot").value = p?.dot || "";
+  document.getElementById("fIpv4").value = (p?.ipv4 || []).join("\n");
+  document.getElementById("fIpv6").value = (p?.ipv6 || []).join("\n");
+  document.getElementById("modal").classList.add("on");
+}
+
+document.getElementById("addBtn").onclick = () => openModal();
+document.getElementById("cancelBtn").onclick = () => document.getElementById("modal").classList.remove("on");
+document.getElementById("saveBtn").onclick = () => {
+  const name = document.getElementById("fName").value.trim() || "Custom";
+  const proto = document.getElementById("fProto").value;
+  const doh = document.getElementById("fDoh").value.trim();
+  const dot = document.getElementById("fDot").value.trim();
+  const ipv4 = parseList(document.getElementById("fIpv4").value);
+  const ipv6 = parseList(document.getElementById("fIpv6").value);
+
+  const profile = {
+    id: editing?.id || "c" + Date.now(),
+    name,
+    ipv4,
+    ipv6,
+    doh: proto === "doh" ? doh : "",
+    dot: proto === "dot" ? dot : ""
+  };
+
+  if (editing) {
+    const i = mine.findIndex(x => x.id === editing.id);
+    if (i >= 0) mine[i] = profile;
+  } else {
+    mine.push(profile);
+  }
+  save();
+  document.getElementById("modal").classList.remove("on");
+  render();
+  toast("Saved");
+};
+
+document.getElementById("search").oninput = render;
+
+document.getElementById("modal").onclick = (e) => {
+  if (e.target.id === "modal") document.getElementById("modal").classList.remove("on");
+};
+
+render();
+</script>
+</body>
+</html>
