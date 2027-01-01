@@ -196,6 +196,12 @@
   <input class="search" id="search" placeholder="Search" type="search">
 </header>
 
+<div class="section">Speed Comparison</div>
+<div class="list" style="padding: 12px 16px;">
+  <button class="add-btn" id="speedBtn" style="padding: 12px 0; font-weight: 600;">Run Speed Test</button>
+  <div id="speedResults" style="font-size: 14px; color: var(--sub); margin-top: 8px;"></div>
+</div>
+
 <div class="section">Your DNS Profiles</div>
 <div class="list" id="mine"></div>
 <button class="add-btn" id="addBtn">+ Add DNS profile</button>
@@ -355,6 +361,7 @@ function escapeXml(s) {
 function render() {
   const q = document.getElementById("search").value.toLowerCase();
 
+  // Mine
   const mineEl = document.getElementById("mine");
   mineEl.innerHTML = "";
   mine.filter(p => !q || p.name.toLowerCase().includes(q)).forEach(p => {
@@ -376,6 +383,7 @@ function render() {
     mineEl.appendChild(div);
   });
 
+  // Popular
   const popEl = document.getElementById("popular");
   popEl.innerHTML = "";
   POPULAR.filter(p => !q || p.name.toLowerCase().includes(q)).forEach(p => {
@@ -472,9 +480,73 @@ document.getElementById("saveBtn").onclick = () => {
 
 document.getElementById("search").oninput = render;
 
+// Close modal on background tap
 document.getElementById("modal").onclick = (e) => {
   if (e.target.id === "modal") document.getElementById("modal").classList.remove("on");
 };
+
+// Speed test
+async function testDoH(url) {
+  const start = performance.now();
+  try {
+    const res = await fetch(url + "?name=example.com&type=A", {
+      method: "GET",
+      headers: { "Accept": "application/dns-json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!res.ok) throw new Error("bad status");
+    await res.json();
+    return Math.round(performance.now() - start);
+  } catch (e) {
+    return null;
+  }
+}
+
+async function runSpeedTest() {
+  const btn = document.getElementById("speedBtn");
+  const out = document.getElementById("speedResults");
+  btn.disabled = true;
+  btn.textContent = "Testing…";
+  out.innerHTML = "Running queries…";
+
+  const candidates = [
+    ...mine.filter(p => p.doh),
+    ...POPULAR.filter(p => p.doh)
+  ];
+  // unique by doh url
+  const seen = new Set();
+  const unique = candidates.filter(p => {
+    if (!p.doh || seen.has(p.doh)) return false;
+    seen.add(p.doh);
+    return true;
+  }).slice(0, 12); // limit so it doesn't take forever
+
+  const results = [];
+  for (const p of unique) {
+    const ms = await testDoH(p.doh);
+    results.push({ name: p.name, ms, doh: p.doh });
+  }
+
+  results.sort((a, b) => {
+    if (a.ms === null && b.ms === null) return 0;
+    if (a.ms === null) return 1;
+    if (b.ms === null) return -1;
+    return a.ms - b.ms;
+  });
+
+  out.innerHTML = results.map((r, i) => {
+    const rank = i === 0 && r.ms !== null ? "🥇 " : i === 1 && r.ms !== null ? "🥈 " : i === 2 && r.ms !== null ? "🥉 " : "";
+    const time = r.ms === null ? "failed" : r.ms + " ms";
+    return `<div style="padding: 6px 0; border-bottom: 0.5px solid var(--sep);">${rank}<strong>${r.name}</strong> — ${time}</div>`;
+  }).join("") || "No DoH endpoints available to test.";
+
+  btn.disabled = false;
+  btn.textContent = "Run Speed Test";
+  toast("Speed test complete");
+}
+
+document.getElementById("speedBtn").onclick = runSpeedTest;
 
 render();
 </script>
